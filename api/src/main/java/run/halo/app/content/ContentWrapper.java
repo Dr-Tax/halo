@@ -1,18 +1,12 @@
 package run.halo.app.content;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.Objects;
 import lombok.Builder;
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 import run.halo.app.core.extension.content.Snapshot;
 
-/**
- * Full content reconstructed from a content snapshot and its base snapshot.
- *
- * @author guqing
- * @since 2.0.0
- */
 @Schema(description = "Full content reconstructed from a content snapshot and its base snapshot.")
 @Data
 @Builder
@@ -30,26 +24,29 @@ public class ContentWrapper {
     private String rawType;
 
     public static ContentWrapper patchSnapshot(Snapshot patchSnapshot, Snapshot baseSnapshot) {
+        Assert.notNull(patchSnapshot, "The patchSnapshot must not be null.");
         Assert.notNull(baseSnapshot, "The baseSnapshot must not be null.");
-        String baseSnapshotName = baseSnapshot.getMetadata().getName();
-        if (StringUtils.equals(patchSnapshot.getMetadata().getName(), baseSnapshotName)) {
-            return ContentWrapper.builder()
-                    .snapshotName(patchSnapshot.getMetadata().getName())
-                    .raw(patchSnapshot.getSpec().getRawPatch())
-                    .content(patchSnapshot.getSpec().getContentPatch())
-                    .rawType(patchSnapshot.getSpec().getRawType())
+
+        var patchSpec = patchSnapshot.getSpec();
+        var baseSpec = baseSnapshot.getSpec();
+        var patchName = patchSnapshot.getMetadata().getName();
+
+        var builder = ContentWrapper.builder()
+                .snapshotName(patchName)
+                .rawType(patchSpec.getRawType());
+
+        // A base snapshot already holds full content, so there is no diff to apply.
+        if (Objects.equals(patchName, baseSnapshot.getMetadata().getName())) {
+            return builder
+                    .raw(patchSpec.getRawPatch())
+                    .content(patchSpec.getContentPatch())
                     .build();
         }
-        String patchedContent = PatchUtils.applyPatch(
-                baseSnapshot.getSpec().getContentPatch(),
-                patchSnapshot.getSpec().getContentPatch());
-        String patchedRaw = PatchUtils.applyPatch(
-                baseSnapshot.getSpec().getRawPatch(), patchSnapshot.getSpec().getRawPatch());
-        return ContentWrapper.builder()
-                .snapshotName(patchSnapshot.getMetadata().getName())
-                .raw(patchedRaw)
-                .content(patchedContent)
-                .rawType(patchSnapshot.getSpec().getRawType())
+
+        return builder
+                .raw(PatchUtils.applyPatch(baseSpec.getRawPatch(), patchSpec.getRawPatch()))
+                .content(PatchUtils.applyPatch(
+                        baseSpec.getContentPatch(), patchSpec.getContentPatch()))
                 .build();
     }
 }
